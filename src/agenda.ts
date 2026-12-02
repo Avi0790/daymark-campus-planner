@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { readCache, writeCache } from "./cache";
+import { demoRequest } from "./demoApi";
 
-export type Task = { id: number; title: string; done: boolean };
+export type Task = { id: number; title: string; done: boolean; due: string | null };
 export type Booking = { id: number; room: string; at: string };
 type Agenda = {
   tasks: Task[];
@@ -14,7 +15,17 @@ const base = (
   process.env.EXPO_PUBLIC_API_URL || "http://localhost:4000"
 ).replace(/\/$/, "");
 class ApiError extends Error {}
+/** True in the GitHub Pages build: the app talks to an in-browser copy of the API. */
+export const demo = process.env.EXPO_PUBLIC_DEMO === "1";
 async function request(path: string, method = "GET", body?: object) {
+  if (demo) {
+    try {
+      return await demoRequest(path, method, body);
+    } catch (e: any) {
+      if (e?.status) throw new ApiError(e.message);
+      throw e;
+    }
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 7000);
   try {

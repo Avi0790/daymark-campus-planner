@@ -11,7 +11,8 @@ import {
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { useAgenda, type Task } from "./src/agenda";
+import { demo, useAgenda, type Task } from "./src/agenda";
+import { resetDemo } from "./src/demoApi";
 
 const green = "#174838",
   ink = "#172f28",
@@ -33,6 +34,37 @@ const serif = Platform.select({
   android: "serif",
   web: "Georgia",
 });
+
+// Due dates are calendar days (YYYY-MM-DD) in the device's local time.
+function dayKey(offset = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+function dayName(key: string) {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+function dueLabel(t: Task) {
+  if (!t.due) return null;
+  const today = dayKey();
+  if (t.done) return { text: "Due " + dayName(t.due), tone: muted };
+  if (t.due < today) return { text: "Overdue · " + dayName(t.due), tone: "#9b2c1f" };
+  if (t.due === today) return { text: "Due today", tone: "#8a5a00" };
+  if (t.due === dayKey(1)) return { text: "Due tomorrow", tone: green };
+  return { text: "Due " + dayName(t.due), tone: green };
+}
+const dueChoices = () => [
+  { key: "", label: "No date" },
+  { key: dayKey(0), label: "Today" },
+  { key: dayKey(1), label: "Tomorrow" },
+  ...[2, 3, 4, 5, 6, 7].map((n) => ({ key: dayKey(n), label: dayName(dayKey(n)) })),
+];
 
 function Button({
   title,
@@ -78,14 +110,16 @@ function confirmRemoval(title: string, action: () => void) {
 }
 function Planner() {
   const [tab, setTab] = useState<Tab>("Agenda"),
-    [title, setTitle] = useState("");
+    [title, setTitle] = useState(""),
+    [due, setDue] = useState("");
   const [room, setRoom] = useState("Studio A"),
     [at, setAt] = useState("");
   const { agenda, online, busy, message, stamp, run } = useAgenda();
   const disabled = busy || !online;
   const tasks = agenda?.tasks || [],
     bookings = agenda?.bookings || [],
-    open = tasks.filter((t) => !t.done);
+    open = tasks.filter((t) => !t.done),
+    dueNow = open.filter((t) => t.due && t.due <= dayKey()).length;
   const next = bookings[0];
   const slots = (agenda?.slots || []).filter(
     (time) =>
@@ -104,14 +138,21 @@ function Planner() {
         onPress={() => void run("/tasks/" + t.id, "PATCH", { done: !t.done })}
       >
         <Text style={s.box}>{t.done ? "☑" : "□"}</Text>
-        <Text
-          style={[
-            s.rowTitle,
-            t.done && { textDecorationLine: "line-through", color: muted },
-          ]}
-        >
-          {t.title}
-        </Text>
+        <View style={s.grow}>
+          <Text
+            style={[
+              s.rowTitle,
+              t.done && { textDecorationLine: "line-through", color: muted },
+            ]}
+          >
+            {t.title}
+          </Text>
+          {dueLabel(t) && (
+            <Text style={[s.due, { color: dueLabel(t)!.tone }]}>
+              {dueLabel(t)!.text}
+            </Text>
+          )}
+        </View>
       </Pressable>
       {tab === "Tasks" && (
         <Button
@@ -139,6 +180,22 @@ function Planner() {
             onPress={() => void run()}
           />
         </View>
+        {demo && (
+          <View style={s.demo}>
+            <Text style={s.demoText}>
+              Live demo · changes are saved in this browser only
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                resetDemo();
+                void run();
+              }}
+            >
+              <Text style={s.demoReset}>Reset demo</Text>
+            </Pressable>
+          </View>
+        )}
         <ScrollView
           key={tab}
           keyboardShouldPersistTaps="handled"
@@ -195,7 +252,10 @@ function Planner() {
                 </Pressable>
               </View>
               <View style={s.heading}>
-                <Head>OPEN TASKS · {open.length}</Head>
+                <Head>
+                  OPEN TASKS · {open.length}
+                  {dueNow ? ` · ${dueNow} DUE NOW` : ""}
+                </Head>
                 <Button title="Manage tasks" onPress={() => setTab("Tasks")} />
               </View>
               {open.length ? (
@@ -241,12 +301,30 @@ function Planner() {
                 onChangeText={setTitle}
                 maxLength={120}
               />
+              <Head>DUE</Head>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator
+                contentContainerStyle={s.strip}
+              >
+                {dueChoices().map((c) => (
+                  <Button
+                    key={c.label}
+                    title={c.label}
+                    selected={due === c.key}
+                    onPress={() => setDue(c.key)}
+                  />
+                ))}
+              </ScrollView>
               <Button
                 title="Add task"
                 selected
                 disabled={disabled || !title.trim()}
                 onPress={async () => {
-                  if (await run("/tasks", "POST", { title })) setTitle("");
+                  if (await run("/tasks", "POST", { title, due: due || null })) {
+                    setTitle("");
+                    setDue("");
+                  }
                 }}
               />
               {([false, true] as const).map((done) => (
@@ -385,6 +463,17 @@ const s = StyleSheet.create({
   rowTitle: { color: ink, fontSize: 17, flexShrink: 1 },
   detail: { fontSize: 15, color: muted, lineHeight: 22 },
   grow: { flex: 1 },
+  due: { fontSize: 13, fontWeight: "600", marginTop: 2 },
+  demo: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    backgroundColor: mint,
+  },
+  demoText: { color: ink, fontSize: 13, flexShrink: 1 },
+  demoReset: { color: green, fontWeight: "700", fontSize: 13, paddingLeft: 12 },
   checkRow: {
     flex: 1,
     flexDirection: "row",

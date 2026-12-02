@@ -1,25 +1,8 @@
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
+import { ClientError, cleanDue, cleanTitle, rooms, schedule, sortTasks } from "./rules.mjs";
 
-const rooms = ["Studio A", "Studio B", "Quiet Room"];
-// Slots are one hour long. Send UTC instants so phones can render local times.
-function schedule(now) {
-  const slots = [];
-  const start = new Date(now);
-  start.setUTCMinutes(0, 0, 0);
-  for (let hour = 1; hour <= 72; hour++) {
-    const at = new Date(start.getTime() + hour * 3600000);
-    if (at.getUTCHours() >= 14 && at.getUTCHours() < 23)
-      slots.push(at.toISOString());
-  }
-  return slots;
-}
-class ClientError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
+
 async function body(req) {
   const parts = [];
   let bytes = 0;
@@ -39,6 +22,9 @@ export function makeApi(filename, clock = Date.now) {
   const db = new DatabaseSync(filename);
   db.exec(`CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS bookings (id INTEGER PRIMARY KEY, room TEXT NOT NULL, at TEXT NOT NULL, UNIQUE(room, at));`);
+  // Databases created before due dates existed get the new column.
+  if (!db.prepare("PRAGMA table_info(tasks)").all().some((c) => c.name === "due"))
+    db.exec("ALTER TABLE tasks ADD COLUMN due TEXT");
   const server = createServer(async (req, res) => {
     const origin = req.headers.origin;
     if (origin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
@@ -72,29 +58,22 @@ export function makeApi(filename, clock = Date.now) {
         return send(200, {
           rooms,
           slots: schedule(now),
-          tasks: db
-            .prepare("SELECT * FROM tasks ORDER BY done, id DESC")
-            .all()
-            .map((t) => ({ ...t, done: Boolean(t.done) })),
+          tasks: sortTasks(
+            db
+              .prepare("SELECT id, title, done, due FROM tasks")
+              .all()
+              .map((t) => ({ ...t, done: Boolean(t.done) })),
+          ),
           bookings: db
             .prepare("SELECT * FROM bookings WHERE at > ? ORDER BY at, room")
             .all(new Date(now).toISOString()),
         });
       }
       if (method === "POST" && route === "/api/tasks") {
-        const { title } = await body(req);
-        if (
-          typeof title !== "string" ||
-          !title.trim() ||
-          title.trim().length > 120
-        )
-          throw new ClientError(
-            400,
-            "Enter a task between 1 and 120 characters.",
-          );
+        const { title, due } = await body(req);
         const result = db
-          .prepare("INSERT INTO tasks(title) VALUES (?)")
-          .run(title.trim());
+          .prepare("INSERT INTO tasks(title, due) VALUES (?, ?)")
+          .run(cleanTitle(title), cleanDue(due, clock()));
         return send(201, { id: Number(result.lastInsertRowid) });
       }
       if (method === "POST" && route === "/api/bookings") {
@@ -118,12 +97,26 @@ export function makeApi(filename, clock = Date.now) {
         const [, kind, id] = match;
         let result;
         if (method === "PATCH" && kind === "tasks") {
-          const { done } = await body(req);
-          if (typeof done !== "boolean")
-            throw new ClientError(400, "Expected a completion status.");
+          const patch = await body(req);
+          const sets = [], values = [];
+          if ("done" in patch) {
+            if (typeof patch.done !== "boolean")
+              throw new ClientError(400, "Expected a completion status.");
+            sets.push("done=?");
+            values.push(Number(patch.done));
+          }
+          if ("title" in patch) {
+            sets.push("title=?");
+            values.push(cleanTitle(patch.title));
+          }
+          if ("due" in patch) {
+            sets.push("due=?");
+            values.push(cleanDue(patch.due, clock()));
+          }
+          if (!sets.length) throw new ClientError(400, "Nothing to update.");
           result = db
-            .prepare("UPDATE tasks SET done=? WHERE id=?")
-            .run(Number(done), id);
+            .prepare("UPDATE tasks SET " + sets.join(", ") + " WHERE id=?")
+            .run(...values, id);
         } else if (method === "DELETE") {
           result = db
             .prepare(

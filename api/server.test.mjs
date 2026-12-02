@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { makeApi } from "./server.mjs";
 
 async function launch(file = ":memory:") {
@@ -28,7 +29,7 @@ test("tasks can be created, completed, reopened and removed", async (t) => {
   for (const done of [true, false]) {
     assert.equal((await call("tasks/" + id, "PATCH", { done })).status, 200);
     assert.deepEqual((await (await call("agenda")).json()).tasks, [
-      { id, title: "Review notes", done },
+      { id, title: "Review notes", done, due: null },
     ]);
   }
   assert.equal((await call("tasks/" + id, "DELETE")).status, 200);
@@ -89,4 +90,50 @@ test("agenda survives a server restart", async (t) => {
     (await (await second.call("agenda")).json()).tasks[0].title,
     "Persistent task",
   );
+});
+test("due dates are stored, sorted, edited and cleared", async (t) => {
+  const { call, close } = await launch();
+  t.after(close);
+  const add = async (title, due) =>
+    (await (await call("tasks", "POST", { title, due })).json()).id;
+  const later = await add("Lab report", "2026-11-25");
+  const none = await add("Read chapter 4");
+  const soon = await add("Problem set", "2026-11-20");
+  let { tasks } = await (await call("agenda")).json();
+  assert.deepEqual(
+    tasks.map((t) => [t.id, t.due]),
+    [[soon, "2026-11-20"], [later, "2026-11-25"], [none, null]],
+  );
+  assert.equal((await call("tasks/" + none, "PATCH", { due: "2026-11-19" })).status, 200);
+  assert.equal((await call("tasks/" + soon, "PATCH", { due: null })).status, 200);
+  ({ tasks } = await (await call("agenda")).json());
+  assert.deepEqual(tasks.map((t) => t.id), [none, later, soon]);
+  assert.equal((await call("tasks/" + later, "PATCH", { done: true })).status, 200);
+  ({ tasks } = await (await call("agenda")).json());
+  assert.equal(tasks.at(-1).id, later);
+});
+test("invalid due dates and empty updates are rejected", async (t) => {
+  const { call, close } = await launch();
+  t.after(close);
+  for (const due of ["tomorrow", "2026-02-30", "2026-13-01", 20261120, "1999-01-01"])
+    assert.equal((await call("tasks", "POST", { title: "x", due })).status, 400, String(due));
+  const { id } = await (await call("tasks", "POST", { title: "x" })).json();
+  assert.equal((await call("tasks/" + id, "PATCH", {})).status, 400);
+  assert.equal((await call("tasks/" + id, "PATCH", { title: " " })).status, 400);
+  assert.equal((await call("tasks/999", "PATCH", { done: true })).status, 404);
+});
+test("a database from before due dates is upgraded in place", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "daymark-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, "old.sqlite");
+  const old = new DatabaseSync(file);
+  old.exec(`CREATE TABLE tasks (id INTEGER PRIMARY KEY, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
+    INSERT INTO tasks(title) VALUES ('Old task');`);
+  old.close();
+  const { call, close } = await launch(file);
+  t.after(close);
+  assert.deepEqual((await (await call("agenda")).json()).tasks, [
+    { id: 1, title: "Old task", done: false, due: null },
+  ]);
+  assert.equal((await call("tasks/1", "PATCH", { due: "2026-11-21" })).status, 200);
 });
