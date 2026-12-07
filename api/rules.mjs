@@ -49,3 +49,84 @@ export function sortTasks(tasks) {
       b.id - a.id,
   );
 }
+
+// Accounts
+
+export const MAX_UPCOMING_BOOKINGS = 3;
+
+export function cleanName(name) {
+  if (typeof name !== "string" || !name.trim() || name.trim().length > 60)
+    throw new ClientError(400, "Enter your name (up to 60 characters).");
+  return name.trim();
+}
+
+export function cleanEmail(email) {
+  const value = typeof email === "string" ? email.trim().toLowerCase() : "";
+  if (value.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
+    throw new ClientError(400, "Enter a valid email address.");
+  return value;
+}
+
+export function checkPassword(password) {
+  if (typeof password !== "string" || password.length < 8 || password.length > 200)
+    throw new ClientError(400, "Use a password of at least 8 characters.");
+  return password;
+}
+
+// Insights. Used by GET /api/stats and the browser demo so both report the same numbers.
+// tasks: [{ due, done, completed_at }] for one user. bookings: [{ room, at }] for everyone (no names).
+
+const DAY = 86400000;
+
+function mondayOf(time) {
+  const d = new Date(time);
+  d.setUTCHours(0, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.getTime();
+}
+
+export function buildStats(tasks, bookings, now) {
+  const completed = tasks.filter((t) => t.done && t.completed_at);
+  const withDue = completed.filter((t) => t.due);
+  const onTime = withDue.filter((t) => t.completed_at.slice(0, 10) <= t.due).length;
+  const overdueOpen = tasks.filter((t) => !t.done && t.due && t.due < new Date(now).toISOString().slice(0, 10)).length;
+
+  const thisWeek = mondayOf(now);
+  const weekly = [];
+  for (let i = 5; i >= 0; i--) {
+    const start = thisWeek - i * 7 * DAY;
+    weekly.push({
+      week: new Date(start).toISOString().slice(0, 10),
+      completed: completed.filter((t) => {
+        const at = Date.parse(t.completed_at);
+        return at >= start && at < start + 7 * DAY;
+      }).length,
+    });
+  }
+
+  const from = now - 30 * DAY;
+  const recent = bookings.filter((b) => Date.parse(b.at) >= from);
+  const roomHours = rooms.map((room) => ({ room, hours: recent.filter((b) => b.room === room).length }));
+  const byHour = new Map();
+  for (const b of recent) {
+    const hour = new Date(b.at).getUTCHours();
+    byHour.set(hour, (byHour.get(hour) ?? 0) + 1);
+  }
+  const hours = [...byHour.entries()].sort((a, b) => a[0] - b[0]).map(([hour, count]) => ({ hour, count }));
+
+  return {
+    tasks: {
+      open: tasks.filter((t) => !t.done).length,
+      completed: completed.length,
+      completedWithDue: withDue.length,
+      onTime,
+      late: withDue.length - onTime,
+      overdueOpen,
+      onTimeRate: withDue.length ? Math.round((onTime / withDue.length) * 100) : null,
+    },
+    weekly,
+    rooms: roomHours,
+    hours,
+    bookingsLast30Days: recent.length,
+  };
+}

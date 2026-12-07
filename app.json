@@ -4,8 +4,46 @@
     "slug": "daymark-campus-planner",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
-    "ios": { "bundleIdentifier": "com.daymark.campusplanner" },
-    "android": { "package": "com.daymark.campusplanner" }
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.daymark.campusplanner",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.daymark.campusplanner",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#174838"
+      }
+    },
+    "icon": "./assets/icon.png",
+    "backgroundColor": "#f7f5eb",
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "name": "Daymark",
+      "themeColor": "#174838"
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "backgroundColor": "#f7f5eb",
+          "dark": {
+            "image": "./assets/adaptive-icon.png",
+            "backgroundColor": "#101a16"
+          }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/adaptive-icon.png",
+          "color": "#174838"
+        }
+      ],
+      "expo-secure-store"
+    ]
   }
 }

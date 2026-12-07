@@ -1,0 +1,8 @@
+node_modules
+.expo
+dist
+data
+android
+ios
+coverage
+*.sqlite

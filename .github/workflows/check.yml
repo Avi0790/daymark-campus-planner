@@ -13,5 +13,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
-      - run: npx expo export --platform all
+      - name: API tests (node:test)
+        run: npm run test:api
+      - name: App tests with coverage (Jest)
+        run: npx jest --coverage --coverageReporters=text --coverageReporters=json-summary
+      - name: Coverage summary
+        run: |
+          node -e "const t=require('./coverage/coverage-summary.json').total;
+          const row=(k)=>'| '+k+' | '+t[k].pct+'% |';
+          console.log(['### App test coverage','| | |','|---|---|',row('lines'),row('statements'),row('branches'),row('functions')].join('\n'))" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build every platform
+        run: npx expo export --platform all
+      - name: Build the API Docker image
+        run: docker build -t daymark-api .

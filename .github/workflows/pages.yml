@@ -29,6 +29,7 @@ jobs:
         run: npx expo export --platform web
         env:
           EXPO_PUBLIC_DEMO: "1"
+          EXPO_PUBLIC_DEMO_ACCOUNT: "1"
           EXPO_BASE_URL: /${{ github.event.repository.name }}
       - uses: actions/upload-pages-artifact@v3
         with:

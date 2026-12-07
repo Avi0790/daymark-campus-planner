@@ -1,0 +1,14 @@
+# One-click deploy on Render: Dashboard -> New -> Blueprint -> pick this repo.
+# The free plan has no persistent disk, so the database resets when the service restarts.
+# SEED_DEMO recreates the demo account each time, which is what the public demo needs.
+services:
+  - type: web
+    name: daymark-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: SEED_DEMO
+        value: "1"
+      - key: ALLOWED_ORIGINS
+        value: https://avi0790.github.io

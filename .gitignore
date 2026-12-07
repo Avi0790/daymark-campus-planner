@@ -9,3 +9,6 @@ data/
 *.p8
 *.p12
 credentials.json
+coverage/
+android/
+ios/

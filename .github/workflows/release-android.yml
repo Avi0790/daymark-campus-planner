@@ -1,0 +1,54 @@
+# Builds an installable Android app (APK) and attaches it to a GitHub release.
+# Runs when a version tag is pushed (git tag v2.0.0 && git push origin v2.0.0) or by hand from the Actions tab.
+#
+# If the repository variable API_URL is set (Settings -> Secrets and variables -> Actions -> Variables),
+# the app talks to that server. Otherwise it is built in demo mode and works fully offline on the phone.
+name: Android release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_PUBLIC_API_URL: ${{ vars.API_URL }}
+      EXPO_PUBLIC_DEMO: ${{ vars.API_URL == '' && '1' || '' }}
+      EXPO_PUBLIC_DEMO_ACCOUNT: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - run: npm test
+      - name: Generate the native Android project
+        run: npx expo prebuild --platform android --no-install --clean
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Name the file
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          [ "$GITHUB_REF_TYPE" = tag ] || version="build-${GITHUB_RUN_NUMBER}"
+          cp android/app/build/outputs/apk/release/app-release.apk "Daymark-${version}.apk"
+          echo "APK=Daymark-${version}.apk" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daymark-android
+          path: ${{ env.APK }}
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mode=$([ -n "$EXPO_PUBLIC_API_URL" ] && echo "Connects to $EXPO_PUBLIC_API_URL." || echo "Demo build: runs fully on the phone, no server needed.")
+          gh release create "$GITHUB_REF_NAME" "$APK" --title "Daymark $GITHUB_REF_NAME" \
+            --notes "Android app for Daymark. $mode Download the APK on your phone and open it to install (allow installs from your browser when asked)."
