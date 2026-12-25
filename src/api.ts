@@ -43,6 +43,8 @@ export async function request<T = any>(path: string, method = "GET", body?: obje
         headers: {
           ...(body ? { "Content-Type": "application/json" } : {}),
           ...(token ? { Authorization: "Bearer " + token } : {}),
+          // Lets the server count a task finished late in the evening on the student's own calendar day.
+          "X-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone,
         },
         body: body ? JSON.stringify(body) : undefined,
       });

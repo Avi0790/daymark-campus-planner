@@ -30,4 +30,7 @@ export declare function buildStats(
   tasks: { done: boolean; due: string | null; completed_at: string | null }[],
   bookings: { room: string; at: string }[],
   now: number,
+  timeZone?: string,
 ): Stats;
+export declare function cleanTimeZone(value: unknown): string;
+export declare function dateIn(instant: string | number, timeZone?: string): string;

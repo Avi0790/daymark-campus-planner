@@ -36,7 +36,8 @@ async function seedDemo(db) {
   task.run("Study for UNIX final", day(4), 0, null, user);
   task.run("Email advisor about spring schedule", null, 0, null, user);
   [[-3, -3], [-6, -5], [-9, -10], [-13, -13], [-17, -16], [-20, -22], [-26, -26], [-30, -31]].forEach(([due, done], i) =>
-    task.run(`Weekly reading quiz ${i + 1}`, day(due), 1, stamp(done), user),
+    // Finished at 18:00 UTC, which is the same calendar day from Hawaii to Nepal.
+    task.run(`Weekly reading quiz ${i + 1}`, day(due), 1, day(done) + "T18:00:00.000Z", user),
   );
   // Past room use from other students, so the Insights screen has something to show.
   const booking = db.prepare("INSERT OR IGNORE INTO bookings(room, at, user_id) VALUES (?, ?, ?)");

@@ -253,3 +253,18 @@ test("buildStats handles a brand-new account", () => {
   assert.deepEqual(stats.hours, []);
   assert.ok(stats.weekly.every((w) => w.completed === 0));
 });
+
+test("on-time stats use the student's time zone, not UTC", async (t) => {
+  const { call, raw, close, setNow } = await launch();
+  t.after(close);
+  // Due Nov 20. Finished 9 PM Nov 20 in Indianapolis, which is already Nov 21 in UTC.
+  const { id } = await (await call("tasks", "POST", { title: "Essay", due: "2026-11-20" })).json();
+  setNow(Date.parse("2026-11-21T02:00:00Z"));
+  await call("tasks/" + id, "PATCH", { done: true });
+  const token = (await (await raw("auth/login", "POST", { email: "avi@example.com", password: "correct-horse" })).json()).token;
+  const stats = (zone) =>
+    raw("stats", "GET", undefined, { Authorization: "Bearer " + token, ...(zone ? { "X-Time-Zone": zone } : {}) }).then((r) => r.json());
+  assert.equal((await stats("America/Indiana/Indianapolis")).tasks.onTime, 1);
+  assert.equal((await stats()).tasks.onTime, 0, "without a zone the server falls back to UTC");
+  assert.equal((await stats("Not/AZone")).tasks.onTime, 0, "unknown zones fall back to UTC");
+});

@@ -85,11 +85,36 @@ function mondayOf(time) {
   return d.getTime();
 }
 
-export function buildStats(tasks, bookings, now) {
+/** An IANA time zone name such as "America/Indiana/Indianapolis", or "UTC" if it is missing or unknown. */
+export function cleanTimeZone(value) {
+  if (typeof value !== "string" || !value || value.length > 64) return "UTC";
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return value;
+  } catch {
+    return "UTC";
+  }
+}
+
+/** The calendar date (YYYY-MM-DD) that an instant falls on in a time zone. */
+export function dateIn(instant, timeZone = "UTC") {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
+    new Date(instant),
+  );
+}
+
+/**
+ * Task and room statistics. Due dates are calendar days in the student's own time zone, so completion
+ * times are turned into dates in that zone before comparing: a task finished at 9 PM in Indiana on its
+ * due date is on time, even though it is already the next day in UTC.
+ */
+export function buildStats(tasks, bookings, now, timeZone = "UTC") {
+  const zone = cleanTimeZone(timeZone);
   const completed = tasks.filter((t) => t.done && t.completed_at);
   const withDue = completed.filter((t) => t.due);
-  const onTime = withDue.filter((t) => t.completed_at.slice(0, 10) <= t.due).length;
-  const overdueOpen = tasks.filter((t) => !t.done && t.due && t.due < new Date(now).toISOString().slice(0, 10)).length;
+  const onTime = withDue.filter((t) => dateIn(t.completed_at, zone) <= t.due).length;
+  const today = dateIn(now, zone);
+  const overdueOpen = tasks.filter((t) => !t.done && t.due && t.due < today).length;
 
   const thisWeek = mondayOf(now);
   const weekly = [];

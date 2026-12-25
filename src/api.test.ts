@@ -13,7 +13,11 @@ it("sends JSON with the login token and returns the data", async () => {
   expect(await request("/tasks", "POST", { title: "x" })).toEqual({ ok: true });
   const [url, init] = fetchMock.mock.calls[0] as any;
   expect(url).toBe("http://localhost:4000/api/tasks");
-  expect(init.headers).toEqual({ "Content-Type": "application/json", Authorization: "Bearer abc" });
+  expect(init.headers).toEqual({
+    "Content-Type": "application/json",
+    Authorization: "Bearer abc",
+    "X-Time-Zone": expect.any(String),
+  });
   expect(init.body).toBe('{"title":"x"}');
 });
 

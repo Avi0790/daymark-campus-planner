@@ -31,6 +31,12 @@ function localDay(offset: number) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+function localNoon(offset: number) {
+  const d = new Date(Date.now() + offset * DAY);
+  d.setHours(12, 0, 0, 0);
+  return d.toISOString();
+}
+
 function seed(): Db {
   const now = Date.now();
   const iso = (offset: number) => new Date(now + offset * DAY).toISOString();
@@ -41,7 +47,8 @@ function seed(): Db {
     title,
     due,
     done: completed !== null,
-    completed_at: completed === null ? null : iso(completed),
+    // Finished at noon local time, so the demo's on-time rate is the same in every time zone.
+    completed_at: completed === null ? null : localNoon(completed),
   });
   const tasks = [
     task("Finish CS 4113 problem set", localDay(0)),
@@ -138,7 +145,7 @@ export async function demoRequest(path: string, method = "GET", body?: any, toke
       };
     if (method === "GET" && path === "/availability")
       return { taken: upcoming.map(({ room, at, user: u }) => ({ room, at, mine: u === user.email })) };
-    if (method === "GET" && path === "/stats") return buildStats(mine, db.bookings, now);
+    if (method === "GET" && path === "/stats") return buildStats(mine, db.bookings, now, Intl.DateTimeFormat().resolvedOptions().timeZone);
 
     if (method === "POST" && path === "/tasks") {
       const task: Row = {

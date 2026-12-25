@@ -12,6 +12,7 @@
     "expo-splash-screen": "~58.0.14",
     "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "graphql": "17.1.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
@@ -37,7 +38,8 @@
     "web": "expo start --web",
     "test:api": "node --no-warnings --test api/*.test.mjs",
     "test:app": "jest",
-    "coverage": "jest --coverage"
+    "coverage": "jest --coverage",
+    "schema": "node api/graphql/print-schema.mjs"
   },
   "private": true,
   "engines": {

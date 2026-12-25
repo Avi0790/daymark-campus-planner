@@ -1,6 +1,10 @@
-# The API only. It has no npm dependencies: it uses Node's built-in http, crypto and sqlite modules.
+# The API only. Its one npm dependency is graphql (graphql-js); everything else is Node's built-in
+# http, crypto and sqlite modules. api/package.json pins it so the image does not install the app's
+# React Native toolchain.
 FROM node:24-slim
 WORKDIR /app
+COPY api/package.json api/package-lock.json ./api/
+RUN cd api && npm ci --omit=dev && npm cache clean --force
 COPY api ./api
 ENV NODE_ENV=production PORT=4000 DB_PATH=/data/daymark.sqlite
 RUN mkdir -p /data && chown node:node /data
