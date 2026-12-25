@@ -24,5 +24,31 @@ jobs:
           console.log(['### App test coverage','| | |','|---|---|',row('lines'),row('statements'),row('branches'),row('functions')].join('\n'))" >> "$GITHUB_STEP_SUMMARY"
       - name: Build every platform
         run: npx expo export --platform all
+      - name: GraphQL schema file is up to date
+        run: npm run schema && git diff --exit-code api/graphql/schema.graphql
       - name: Build the API Docker image
         run: docker build -t daymark-api .
+
+  web:
+    name: Web app (React + Vite)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Generated GraphQL types match the schema
+        run: npm run codegen && git diff --exit-code src/gql
+      - run: npm run typecheck
+      - name: Tests (Vitest, Testing Library, axe-core)
+        run: npm test
+      - name: Build for an API server
+        run: npx vite build
+      - name: Build the in-browser demo
+        run: npx vite build --mode demo
