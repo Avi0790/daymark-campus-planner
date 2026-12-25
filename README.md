@@ -62,7 +62,7 @@ same `api/service.mjs`, so validation, ownership checks and the booking limit ca
 query Today {
   me { name }
   tasks(status: OPEN, first: 5) { totalCount edges { cursor node { id title due } } pageInfo { hasNextPage endCursor } }
-  rooms { name slots { at status } }   # status is OPEN, MINE or TAKEN; other students are never named
+  rooms { name slots { at status } }   # OPEN, MINE or TAKEN. Other students are never named
   stats(timeZone: "America/Indiana/Indianapolis") { tasks { onTimeRate } }
 }
 
@@ -123,10 +123,10 @@ src/api.ts                fetch wrapper: token, timeouts, error types
 src/demoApi.ts            on-device copy of the API for the web demo and the demo APK
 src/theme.tsx             light and dark palettes, contrast checker
 api/rules.mjs             rules shared by the server and both demos (rooms, slots, validation, stats)
-api/service.mjs           use cases (tasks, bookings, stats) over a storage interface; REST and GraphQL both call it
+api/service.mjs           use cases (tasks, bookings, stats) over a storage interface, called by REST and GraphQL
 api/repo-sqlite.mjs       SQLite storage for the service
 api/auth.mjs              accounts, scrypt passwords, hashed session tokens, login lockout
-api/server.mjs            Node.js HTTP server: REST routes, /api/graphql, CORS; no framework
+api/server.mjs            Node.js HTTP server: REST routes, /api/graphql and CORS, no framework
 api/graphql/              schema, resolvers, batch loader, query limits, GraphiQL page
 web/src/ui/               component library and design tokens
 web/src/pages/            Today, Tasks, Rooms, Insights, Components, Sign in
